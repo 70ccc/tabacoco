@@ -397,7 +397,7 @@ function renderDetail() {
   else if (d.kind === 'walk') { big = [String(d.min), h('small', { text: t('minUnit') })]; right = t('walk')(d.min); }
   else if (d.kind === 'approx') { big = [h('small', { text: t('approx') }), String(d.min), h('small', { text: t('minUnit') })]; right = t('walkApprox')(d.min); }
   else { big = ['—']; right = ''; }
-  const dest = (s.p === 'x' || s.p === 'b') ? s.ll[0] + ',' + s.ll[1] : s.n + ' ' + (s.ad ? '大阪府' + (s.a === 'namba' ? '大阪市' : '') + s.ad : (s.a === 'namba' ? '大阪 難波' : '大阪府高槻市'));
+  const dest = s.p === 'x' ? s.ll[0] + ',' + s.ll[1] : s.n + ' ' + (s.ad ? '大阪府' + (s.a === 'namba' ? '大阪市' : '') + s.ad : (s.a === 'namba' ? '大阪 難波' : '大阪府高槻市'));
   const routeUrl = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + encodeURIComponent(dest);
   const repBtn = (val, label) => h('button', {
     type: 'button', 'aria-pressed': !!(my && my.r === val), text: label, onclick: () => {
@@ -591,7 +591,7 @@ function initMap() {
   map.on('load', () => {
     map.addSource('stations', { type: 'geojson', data: fc([]) });
     map.addLayer({ id: 'stations', type: 'symbol', source: 'stations', layout: { 'icon-image': ['get', 'img'], 'icon-allow-overlap': true } });
-    map.addSource('spots', { type: 'geojson', data: fc([]), cluster: true, clusterRadius: 34, maxzoom: 20, clusterMaxZoom: 19 });
+    map.addSource('spots', { type: 'geojson', data: fc([]), cluster: true, clusterRadius: 26, maxzoom: 20, clusterMaxZoom: 19 });
     map.addLayer({ id: 'clusters', type: 'symbol', source: 'spots', filter: ['has', 'point_count'], layout: { 'icon-image': ['concat', 'cl-', ['to-string', ['get', 'point_count']]], 'icon-allow-overlap': true } });
     map.addLayer({ id: 'pins', type: 'symbol', source: 'spots', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['case', ['has', 'rank'], ['concat', 'pin-', ['get', 'rank']], 'pin'], 'icon-allow-overlap': true } });
     map.on('click', 'pins', e => { if (e.features[0]) go('s-' + e.features[0].properties.id); });
@@ -738,6 +738,23 @@ async function start() {
     const g = await (await fetch('data/geo.json')).json();
     for (const s of DATA.spots) { const e = s.ad && g[s.ad]; if (e && s.p !== 'x') { s.ll = [e[0], e[1]]; s.p = 'b'; } }
   } catch (e) { /* 緯度経度のファイルがまだ無くても動かす */ }
+  // 同じ番地・同じビルで位置が重なった店は、小さな輪に並べて、拡大すれば1軒ずつ見えるようにする
+  const stacks = new Map();
+  for (const s of DATA.spots) {
+    if (s.p !== 'b') continue;
+    const k = s.ll[0] + ',' + s.ll[1];
+    if (!stacks.has(k)) stacks.set(k, []);
+    stacks.get(k).push(s);
+  }
+  for (const list of stacks.values()) {
+    const n = list.length;
+    if (n < 2) continue;
+    const c = list[0].ll, r = Math.max(5, n * 9 / (2 * Math.PI));
+    list.forEach((s, i) => {
+      const th = 2 * Math.PI * i / n;
+      s.ll = [c[0] + r * Math.cos(th) / 111320, c[1] + r * Math.sin(th) / (111320 * Math.cos(c[0] * Math.PI / 180))];
+    });
+  }
   for (const s of DATA.spots) BYID[s.i] = s;
   if (!DATA.areas.some(a => a.id === S.area)) S.area = DATA.areas[0].id;
   AREA = DATA.areas.find(a => a.id === S.area);
