@@ -1,0 +1,37 @@
+name: 住所から緯度経度を求める
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - data/spots.json
+      - tools/geocode.mjs
+      - .github/workflows/geocode.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: geocode
+  cancel-in-progress: false
+
+jobs:
+  geocode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: 国土地理院の住所検索で緯度経度を求める
+        run: node tools/geocode.mjs
+      - name: 結果を保存する
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/geo.json
+          if git diff --cached --quiet; then
+            echo "変更なし"
+          else
+            git commit -m "住所から求めた緯度経度を更新"
+            git push origin HEAD:main
+          fi
