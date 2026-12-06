@@ -1,7 +1,7 @@
 /* タバココ / TABACOCO */
 (() => {
 'use strict';
-const VERSION = '6';
+const VERSION = '7';
 const ACCENT = '#FF4A1C', INK = '#111111';
 const FONT = "Inter,'Noto Sans JP','Noto Sans KR',sans-serif";
 const $ = (s, r = document) => r.querySelector(s);
@@ -417,11 +417,7 @@ function renderDetail() {
     : h('span', { class: 'badge off', text: os ? t('closed') : t('hoursUnk') });
   const stateTxt = os ? (os.open ? (os.allday ? t('h24') : t('until')(hm(os.until))) : (os.next != null ? t('opens')(hm(os.next)) : '')) : '';
   const place = s.ad || s.accRaw || (s.acc ? s.acc.map(a => stName(stationById(a[0])) + ' ' + t('walk')(a[1])).join(' / ') : '—');
-  let big, right;
-  if (d.kind === 'm') { big = [String(fmtM(d.m).replace(/k?m$/, '')), h('small', { text: fmtM(d.m).match(/k?m$/)[0] })]; right = t('walkApprox')(d.min); }
-  else if (d.kind === 'walk') { big = [String(d.min), h('small', { text: t('minUnit') })]; right = t('walk')(d.min); }
-  else if (d.kind === 'approx') { big = [h('small', { text: t('approx') }), String(d.min), h('small', { text: t('minUnit') })]; right = t('walkApprox')(d.min); }
-  else { big = ['—']; right = ''; }
+  const right = d.kind === 'walk' ? t('walk')(d.min) : (d.kind === 'm' || d.kind === 'approx') ? t('walkApprox')(d.min) : '';
   const dest = s.p === 'x' ? s.ll[0] + ',' + s.ll[1] : s.n + ' ' + (s.ad ? '大阪府' + (s.a === 'namba' ? '大阪市' : '') + s.ad : (s.a === 'namba' ? '大阪 難波' : '大阪府高槻市'));
   const routeUrl = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + encodeURIComponent(dest);
   const repBtn = (val, label) => h('button', {
@@ -456,14 +452,10 @@ function renderDetail() {
       })),
     h('div', { class: 'ov-b' },
       h('section', { class: 'd-top' },
-        h('div', { class: 'd-state' }, badge, stateTxt ? h('span', { class: 't', text: stateTxt }) : null, (() => { const c = chipOf(s); return h('span', { class: 'chip ' + c[0], text: c[1] }); })()),
+        h('div', { class: 'd-state' }, badge, stateTxt ? h('span', { class: 't', text: stateTxt }) : null, (() => { const c = chipOf(s); return h('span', { class: 'chip ' + c[0], text: c[1] }); })(),
+          right ? h('b', { class: 'walk', text: right }) : null),
         h('h1', { text: s.n }),
         h('p', { text: [s.g ? genreName(s.g) : null, s.tw || null].filter(Boolean).join(' · ') })),
-      h('div', { class: 'd-dist' },
-        h('p', { class: 'big' }, big),
-        h('div', { class: 'r' },
-          right ? h('b', { text: right }) : null,
-          h('span', { text: t('from')(ORIGIN.label) + ' · ' + t('asOf')(NOW.label) }))),
       h('dl', { class: 'grid' }, rows),
       h('section', { class: 'd-rep' },
         h('h2', { text: t('askSmoked') }),

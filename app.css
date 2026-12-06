@@ -177,3 +177,5 @@ dl.grid dd.sm{font-size:14px;font-weight:700;line-height:1.5}
 .dp .d-dist .big small{font-size:18px}
 .dp .d-route{height:52px;padding:0 16px}
 .dp .d-route b{font-size:15px}
+
+.d-state .walk{margin-left:auto;font-size:15px;font-weight:800;line-height:1.3;white-space:nowrap}
