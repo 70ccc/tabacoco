@@ -110,7 +110,7 @@ const S = {
   station: store.get('station', {}),
   originMode: 'station', me: null, geo: 'unknown',
   cig: false, heat: false, open: true, genre: null, q: '',
-  view: 'map', detail: null, searching: false,
+  view: 'map', detail: null, searching: false, sel: null,
   fav: new Set(store.get('fav', [])), rep: store.get('rep', {}), recent: store.get('recent', []),
 };
 let DATA = null, BYID = {}, AREA = null, NOW = null, ORIGIN = null, FILTERED = [], HIDDEN_UNK = 0;
@@ -271,12 +271,29 @@ function rowEl(s, no) {
   else if (d.kind === 'walk') de = h('span', { class: 'dist' }, String(d.min), h('small', { text: t('minUnit') }));
   else if (d.kind === 'approx') de = h('span', { class: 'dist' }, h('small', { text: t('approx') }), String(d.min), h('small', { text: t('minUnit') }));
   else de = h('span', { class: 'dist', text: '—' });
-  return h('li', null, h('button', { class: 'row', type: 'button', onclick: () => go('s-' + s.i) },
+  return h('li', null, h('button', { class: 'row' + (S.sel === s.i ? ' sel' : ''), type: 'button', onclick: () => openSpot(s) },
     h('span', { class: 'no', text: no }),
     h('div', { class: 'mid' },
       h('span', { class: 'nm', text: s.n }),
       h('div', { class: 'meta' }, h('span', { class: 'chip ' + chip[0], text: chip[1] }), h('span', { class: 'sub', text: subOf(s) }))),
     h('div', { class: 'rt' }, de, h('span', { class: 'hrs', text: hoursLabel(os) }))));
+}
+// 店を選ぶ：地図の中心に持ってきて、選択中の印を置く
+function setSel(s, opt) {
+  opt = opt || {};
+  S.sel = s ? s.i : null;
+  if (selMarker) { selMarker.remove(); selMarker = null; }
+  // 選んだ店の小さいピンは、大きい印の下に隠す
+  if (mapReady) map.setFilter('pins', ['all', ['!', ['has', 'point_count']], ['!=', ['get', 'id'], S.sel || '']]);
+  if (!s || !s.ll || !map || s.a !== S.area) return;
+  selMarker = new maplibregl.Marker({ element: h('div', { class: 'selpin', text: selLabel(s) }) }).setLngLat([s.ll[1], s.ll[0]]).addTo(map);
+  const cam = { center: [s.ll[1], s.ll[0]], zoom: opt.keepZoom ? map.getZoom() : Math.max(map.getZoom(), 16.5) };
+  if (opt.animate) map.easeTo(cam); else map.jumpTo(cam);
+}
+function selLabel(s) { const i = FILTERED.indexOf(s); return i >= 0 && i < 99 ? pad(i + 1) : ''; }
+function openSpot(s) {
+  setSel(s, { keepZoom: false });
+  go('s-' + s.i);
 }
 function fillRows(ol, list, emptyText) {
   const frag = document.createDocumentFragment();
@@ -322,19 +339,22 @@ function render() {
   $('#top-sub').textContent = t('from')(ORIGIN.label) + (S.lang === 'ko' ? ' ' : '') + t('within5') + ' · ' + t('asOf')(NOW.label);
   $('#mapwrap').setAttribute('aria-label', AREA[S.lang] + t('mapLabel'));
   $('#btn-locate').setAttribute('aria-label', t('locate'));
-  if (S.view === 'map') fillRows($('#toplist'), FILTERED.slice(0, 30), S.open ? t('emptyOpen') : t('empty'));
+  if (S.view === 'map') { const tl = $('#toplist'), y = tl.scrollTop; fillRows(tl, FILTERED.slice(0, 30), S.open ? t('emptyOpen') : t('empty')); tl.scrollTop = y; }
   // リストタブ
   if (S.view === 'list') {
     $('#list-n').textContent = FILTERED.length;
     $('#list-unit').textContent = t('unit');
     $('#list-sort').textContent = t('near');
+    const vl = $('#v-list'), y = vl.scrollTop;
     fillRows($('#list'), FILTERED, S.open ? t('emptyOpen') : t('empty'));
+    vl.scrollTop = y;
     const note = $('#list-note');
     note.hidden = !(S.open && HIDDEN_UNK > 0);
     note.textContent = t('hiddenUnk')(HIDDEN_UNK);
   }
   if (S.view === 'saved') renderSaved();
   if (sheetIds) renderSheet();
+  if (selMarker && S.sel && BYID[S.sel]) selMarker.getElement().textContent = selLabel(BYID[S.sel]);
   refreshMap();
   if (S.detail) renderDetail(); else $('#detail').hidden = true;
   if (S.searching) { if ($('#search').hidden) renderSearch(); } else $('#search').hidden = true;
@@ -454,9 +474,8 @@ function showOnMap(s) {
   render();
   if (!map) return;
   map.resize();
-  if (selMarker) selMarker.remove();
-  selMarker = new maplibregl.Marker({ element: h('div', { class: 'selpin' }) }).setLngLat([s.ll[1], s.ll[0]]).addTo(map);
-  map.easeTo({ center: [s.ll[1], s.ll[0]], zoom: Math.max(map.getZoom(), 16.5) });
+  setSel(s, { animate: true });
+  render();
 }
 
 // ---- 検索
@@ -508,6 +527,7 @@ function renderSearch() {
 }
 function setArea(id) {
   S.area = id; S.originMode = 'station'; S.genre = null; S.q = ''; sheetIds = null;
+  setSel(null);
   store.set('area', id);
   const a = DATA.areas.find(x => x.id === id);
   if (map) map.jumpTo({ center: [a.center[1], a.center[0]], zoom: a.zoom });
@@ -594,7 +614,15 @@ function initMap() {
     map.addSource('spots', { type: 'geojson', data: fc([]), cluster: true, clusterRadius: 26, maxzoom: 20, clusterMaxZoom: 19 });
     map.addLayer({ id: 'clusters', type: 'symbol', source: 'spots', filter: ['has', 'point_count'], layout: { 'icon-image': ['concat', 'cl-', ['to-string', ['get', 'point_count']]], 'icon-allow-overlap': true } });
     map.addLayer({ id: 'pins', type: 'symbol', source: 'spots', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['case', ['has', 'rank'], ['concat', 'pin-', ['get', 'rank']], 'pin'], 'icon-allow-overlap': true } });
-    map.on('click', 'pins', e => { if (e.features[0]) go('s-' + e.features[0].properties.id); });
+    map.on('click', 'pins', e => {
+      const sp = e.features[0] && BYID[e.features[0].properties.id];
+      if (sp) { setSel(sp, { keepZoom: true }); go('s-' + sp.i); }
+    });
+    map.on('click', e => {
+      if (!S.sel) return;
+      if (map.queryRenderedFeatures(e.point, { layers: ['pins', 'clusters'] }).length) return;
+      setSel(null); render();
+    });
     map.on('click', 'clusters', async e => {
       const f = e.features[0];
       if (!f) return;
