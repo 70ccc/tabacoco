@@ -1,6 +1,7 @@
 /* タバココ / TABACOCO */
 (() => {
 'use strict';
+const VERSION = '5';
 const ACCENT = '#FF4A1C', INK = '#111111';
 const FONT = "Inter,'Noto Sans JP','Noto Sans KR',sans-serif";
 const $ = (s, r = document) => r.querySelector(s);
@@ -382,7 +383,8 @@ function renderSaved() {
     reps.length
       ? h('ul', { class: 'rep-l' }, reps.map(([id, r]) => h('li', null, h('span', { text: BYID[id].n }), h('span', { text: r.r === 'ok' ? t('yes') : t('no') }))))
       : h('p', { class: 'note', text: t('repEmpty') }),
-    box);
+    box,
+    h('p', { class: 'note', style: 'border-top:0;text-align:right', text: 'v' + VERSION + ' · ' + DATA.updated }));
 }
 function reportText(reps) {
   const lines = ['タバココ 報告 ' + new Date().toISOString().slice(0, 10)];
@@ -597,7 +599,7 @@ function initMap() {
   if (!window.maplibregl) return;
   try {
     map = new maplibregl.Map({
-      container: 'map', style: 'map-style.json', center: [AREA.center[1], AREA.center[0]], zoom: AREA.zoom,
+      container: 'map', style: 'map-style.json?v=' + VERSION, center: [AREA.center[1], AREA.center[0]], zoom: AREA.zoom,
       minZoom: 11, maxZoom: 19, attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false,
     });
   } catch (e) { map = null; return; }
@@ -760,10 +762,10 @@ function bind() {
 }
 async function start() {
   bind();
-  const res = await fetch('data/spots.json');
+  const res = await fetch('data/spots.json', { cache: 'no-cache' });
   DATA = await res.json();
   try {
-    const g = await (await fetch('data/geo.json')).json();
+    const g = await (await fetch('data/geo.json', { cache: 'no-cache' })).json();
     for (const s of DATA.spots) { const e = s.ad && g[s.ad]; if (e && s.p !== 'x') { s.ll = [e[0], e[1]]; s.p = 'b'; } }
   } catch (e) { /* 緯度経度のファイルがまだ無くても動かす */ }
   // 同じ番地・同じビルで位置が重なった店は、小さな輪に並べて、拡大すれば1軒ずつ見えるようにする
