@@ -1,7 +1,7 @@
 /* タバココ / TABACOCO */
 (() => {
 'use strict';
-const VERSION = '5';
+const VERSION = '6';
 const ACCENT = '#FF4A1C', INK = '#111111';
 const FONT = "Inter,'Noto Sans JP','Noto Sans KR',sans-serif";
 const $ = (s, r = document) => r.querySelector(s);
@@ -115,6 +115,7 @@ const S = {
   fav: new Set(store.get('fav', [])), rep: store.get('rep', {}), recent: store.get('recent', []),
 };
 let DATA = null, BYID = {}, AREA = null, NOW = null, ORIGIN = null, FILTERED = [], HIDDEN_UNK = 0;
+let topY = 0, listY = 0;
 let map = null, mapReady = false, meMarker = null, selMarker = null, watchId = null, nav = 0, byGo = false, sheetIds = null;
 const t = k => TX[S.lang][k];
 const pad = n => String(n).padStart(2, '0');
@@ -285,16 +286,18 @@ function setSel(s, opt) {
   S.sel = s ? s.i : null;
   if (selMarker) { selMarker.remove(); selMarker = null; }
   // 選んだ店の小さいピンは、大きい印の下に隠す
-  if (mapReady) map.setFilter('pins', ['all', ['!', ['has', 'point_count']], ['!=', ['get', 'id'], S.sel || '']]);
+  if (mapReady) map.setFilter('pins', pinFilter());
   if (!s || !s.ll || !map || s.a !== S.area) return;
   selMarker = new maplibregl.Marker({ element: h('div', { class: 'selpin', text: selLabel(s) }) }).setLngLat([s.ll[1], s.ll[0]]).addTo(map);
   const cam = { center: [s.ll[1], s.ll[0]], zoom: opt.keepZoom ? map.getZoom() : Math.max(map.getZoom(), 16.5) };
   if (opt.animate) map.easeTo(cam); else map.jumpTo(cam);
 }
+function pinFilter() { return ['all', ['!', ['has', 'point_count']], ['!=', ['get', 'id'], S.sel || '']]; }
 function selLabel(s) { const i = FILTERED.indexOf(s); return i >= 0 && i < 99 ? pad(i + 1) : ''; }
 function openSpot(s) {
+  sheetIds = null;
   setSel(s, { keepZoom: false });
-  go('s-' + s.i);
+  go('s-' + s.i, !!S.detail);
 }
 function fillRows(ol, list, emptyText) {
   const frag = document.createDocumentFragment();
@@ -340,15 +343,15 @@ function render() {
   $('#top-sub').textContent = t('from')(ORIGIN.label) + (S.lang === 'ko' ? ' ' : '') + t('within5') + ' · ' + t('asOf')(NOW.label);
   $('#mapwrap').setAttribute('aria-label', AREA[S.lang] + t('mapLabel'));
   $('#btn-locate').setAttribute('aria-label', t('locate'));
-  if (S.view === 'map') { const tl = $('#toplist'), y = tl.scrollTop; fillRows(tl, FILTERED.slice(0, 30), S.open ? t('emptyOpen') : t('empty')); tl.scrollTop = y; }
+  $('#lp').hidden = !!S.detail;
+  if (S.view === 'map' && !S.detail) { const tl = $('#toplist'); fillRows(tl, FILTERED.slice(0, 30), S.open ? t('emptyOpen') : t('empty')); tl.scrollTop = topY; }
   // リストタブ
   if (S.view === 'list') {
     $('#list-n').textContent = FILTERED.length;
     $('#list-unit').textContent = t('unit');
     $('#list-sort').textContent = t('near');
-    const vl = $('#v-list'), y = vl.scrollTop;
     fillRows($('#list'), FILTERED, S.open ? t('emptyOpen') : t('empty'));
-    vl.scrollTop = y;
+    $('#v-list').scrollTop = listY;
     const note = $('#list-note');
     note.hidden = !(S.open && HIDDEN_UNK > 0);
     note.textContent = t('hiddenUnk')(HIDDEN_UNK);
@@ -438,9 +441,12 @@ function renderDetail() {
     s.note ? cell(t('memo'), s.note, 'sm', true) : null,
     cell(t('info'), infoTxt, 'sm', true),
   ];
+  const oldBody = el.querySelector('.ov-b');
+  const keepY = (el.dataset.id === s.i && oldBody) ? oldBody.scrollTop : 0;
+  el.dataset.id = s.i;
   el.replaceChildren(
-    h('header', { class: 'ov-h' },
-      h('button', { class: 'sq', type: 'button', 'aria-label': t('back'), onclick: back }, icon(IC.back)),
+    h('header', { class: 'dp-h' },
+      h('button', { class: 'bk', type: 'button', onclick: back }, icon(IC.back), t('back')),
       h('span', { class: 'c', text: idx >= 0 ? pad(idx + 1) + ' / ' + pad(FILTERED.length) : '' }),
       h('button', {
         class: 'r', type: 'button', 'aria-pressed': faved, text: faved ? t('saved') : t('save'), onclick: () => {
@@ -457,8 +463,7 @@ function renderDetail() {
         h('p', { class: 'big' }, big),
         h('div', { class: 'r' },
           right ? h('b', { text: right }) : null,
-          h('span', { text: t('from')(ORIGIN.label) + ' · ' + t('asOf')(NOW.label) }),
-          s.ll ? h('button', { class: 'mapbtn', type: 'button', text: t('showOnMap'), onclick: () => showOnMap(s) }) : null)),
+          h('span', { text: t('from')(ORIGIN.label) + ' · ' + t('asOf')(NOW.label) }))),
       h('dl', { class: 'grid' }, rows),
       h('section', { class: 'd-rep' },
         h('h2', { text: t('askSmoked') }),
@@ -468,18 +473,8 @@ function renderDetail() {
       h('b', { text: t('route') }),
       h('span', null, right, icon(IC.arrow))));
   el.hidden = false;
+  el.querySelector('.ov-b').scrollTop = keepY;
 }
-function showOnMap(s) {
-  S.detail = null; sheetIds = null;
-  byGo = true; nav++; location.hash = '';
-  S.view = 'map';
-  render();
-  if (!map) return;
-  map.resize();
-  setSel(s, { animate: true });
-  render();
-}
-
 // ---- 検索
 function allStations() { return DATA.areas.flatMap(a => a.stations); }
 function stationById(id) { return allStations().find(x => x.id === id) || { ja: id, ko: id }; }
@@ -618,11 +613,12 @@ function initMap() {
     map.addLayer({ id: 'pins', type: 'symbol', source: 'spots', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['case', ['has', 'rank'], ['concat', 'pin-', ['get', 'rank']], 'pin'], 'icon-allow-overlap': true } });
     map.on('click', 'pins', e => {
       const sp = e.features[0] && BYID[e.features[0].properties.id];
-      if (sp) { setSel(sp, { keepZoom: true }); go('s-' + sp.i); }
+      if (sp) { sheetIds = null; setSel(sp, { keepZoom: true }); go('s-' + sp.i, !!S.detail); }
     });
     map.on('click', e => {
-      if (!S.sel) return;
+      if (!S.sel && !S.detail) return;
       if (map.queryRenderedFeatures(e.point, { layers: ['pins', 'clusters'] }).length) return;
+      if (S.detail) { back(); return; }
       setSel(null); render();
     });
     map.on('click', 'clusters', async e => {
@@ -642,6 +638,7 @@ function initMap() {
       map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; });
     }
     mapReady = true;
+    if (S.sel) map.setFilter('pins', pinFilter());
     refreshMap();
   });
 }
@@ -717,10 +714,12 @@ function locate() {
 }
 
 // ------------------------------------------------------------ 行き来
-function go(hash) {
+function go(hash, replace) {
   const cur = location.hash.replace(/^#/, '');
   if (cur === hash) { route(); return; }
-  byGo = true; nav++;
+  byGo = true;
+  if (replace) { location.replace('#' + hash); return; }
+  nav++;
   location.hash = hash;
 }
 function back() {
@@ -730,7 +729,13 @@ function back() {
 function route() {
   const x = location.hash.replace(/^#/, '');
   S.detail = null; S.searching = false;
-  if (x.startsWith('s-')) S.detail = x.slice(2);
+  if (x.startsWith('s-') && BYID[x.slice(2)]) {
+    // 詳細は地図の下に出す
+    const sp = BYID[x.slice(2)];
+    S.detail = sp.i; S.view = 'map';
+    if (sp.a !== S.area) { S.area = sp.a; S.originMode = 'station'; store.set('area', S.area); compute(); if (map) map.jumpTo({ center: [AREA.center[1], AREA.center[0]], zoom: AREA.zoom }); }
+    if (S.sel !== sp.i || !selMarker) setSel(sp);
+  }
   else if (x === 'search') S.searching = true;
   else { S.view = (x === 'list' || x === 'saved') ? x : 'map'; }
   if (!S.searching) $('#search').hidden = true;
@@ -759,6 +764,8 @@ function bind() {
   $('#btn-zin').addEventListener('click', () => map && map.zoomIn());
   $('#btn-zout').addEventListener('click', () => map && map.zoomOut());
   for (const b of $('#tabs').children) b.addEventListener('click', () => go(b.dataset.tab === 'map' ? '' : b.dataset.tab));
+  $('#toplist').addEventListener('scroll', e => { if (!S.detail && S.view === 'map') topY = e.target.scrollTop; }, { passive: true });
+  $('#v-list').addEventListener('scroll', e => { if (S.view === 'list') listY = e.target.scrollTop; }, { passive: true });
 }
 async function start() {
   bind();

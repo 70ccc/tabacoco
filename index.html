@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@800&family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/maplibre-gl.css?v=5.24.1">
-<link rel="stylesheet" href="app.css?v=5">
+<link rel="stylesheet" href="app.css?v=6">
 </head>
 <body>
 <div id="app" class="app">
@@ -55,14 +55,17 @@
         <button id="btn-zout" class="sq sq-txt" type="button" aria-label="-">－</button>
       </div>
     </figure>
-    <div class="countbar">
-      <div id="top-n" class="bign">0</div>
-      <div class="countbar-t">
-        <h2 id="top-title"></h2>
-        <p id="top-sub"></p>
+    <div id="lp" class="lp">
+      <div class="countbar">
+        <div id="top-n" class="bign">0</div>
+        <div class="countbar-t">
+          <h2 id="top-title"></h2>
+          <p id="top-sub"></p>
+        </div>
       </div>
+      <ol id="toplist" class="rows"></ol>
     </div>
-    <ol id="toplist" class="rows"></ol>
+    <section id="detail" class="dp" hidden></section>
     <div id="sheet" class="sheet" hidden></div>
   </section>
 
@@ -84,12 +87,11 @@
   <button type="button" data-tab="saved"></button>
 </nav>
 
-<section id="detail" class="overlay" hidden></section>
 <section id="search" class="overlay" hidden></section>
 <div id="toast" class="toast" hidden></div>
 
 </div>
 <script src="vendor/maplibre-gl.js?v=5.24.1"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
